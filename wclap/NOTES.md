@@ -67,4 +67,5 @@ Not tested: the page in a native host, long sessions, the drum mode of the audio
 - Filters are based on Saike's JSFX (MIT), Vital (GPL-3.0) and QuadMorphFilter (AGPL-3.0).
 - `Splitter.h` is based on JSFX: 12 and 24 dB on the Linkwitz-Riley splitter by lewloiwc (CC0), 6 dB on the 3-band splitter by
   LOSER, whose licence we have not found.
-- `RBJ` calls itself an incomplete port of Theo Niessink's rbj filters, whose licence we have not found.
+- `RBJ` is a port of a part of `Effects/Tale/rbj_filter.jsfx-inc` in [TaleTN/JSFX](https://github.com/TaleTN/JSFX), Copyright (C)
+  2012-2022 Theo Niessink (WTFPL 2).
