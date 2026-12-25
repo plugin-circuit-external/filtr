@@ -33,6 +33,8 @@ With the module's maths library in the native original the Ladder is identical t
 
 ## What doesn't
 
+- Loading a state while another pattern is selected moves the points of the loaded pattern with that number to the state's cutoff and
+  resonance, as in the original.
 - Paint patterns, the UI scale and the editor's size are settings of the plugin, not part of the state. They are only kept
   between sessions if the host gives the plugin a folder.
 - Until the host runs audio for the first time, the editor shows the default paint patterns and size, and changes to them are
@@ -53,6 +55,8 @@ Not tested: the page in a native host, long sessions, the drum mode of the audio
 - `Pattern::buildSegments()` builds the segments before it takes the lock, so that the audio thread waits less.
 - A state saved while a pattern change is waiting holds the pattern that was chosen.
 - The point menu shows the mode of a loaded state.
+- Grid and sequencer step, when linked and changed at once, no longer swap their values for ever, and a state in which they aren't
+  linked keeps them.
 - The button of a message box is darker: its text had the colour of the button.
 - Import and export are left out of the module, the editor does them.
 

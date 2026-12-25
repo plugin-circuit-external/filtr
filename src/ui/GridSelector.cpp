@@ -17,17 +17,20 @@ void GridSelector::parameterChanged(const juce::String& parameterID, float newVa
 {
     auto seqstep = audioProcessor.params.getParameter("seqstep")->getValue();
     auto grid = audioProcessor.params.getParameter("grid")->getValue();
+    // the messages take the values of their time: with older ones, two changes at once swap both values for ever
     if (audioProcessor.linkSeqToGrid) {
         if (parameterID == "seqstep" && newValue != grid) {
-            juce::MessageManager::callAsync([this, seqstep] {
+            juce::MessageManager::callAsync([this] {
+                if (!audioProcessor.linkSeqToGrid) return; // a loaded state unlinks them after setting them
                 audioProcessor.params.getParameter("grid")
-                    ->setValueNotifyingHost(seqstep);
+                    ->setValueNotifyingHost(audioProcessor.params.getParameter("seqstep")->getValue());
             });
         }
         if (parameterID == "grid" && newValue != seqstep) {
-            juce::MessageManager::callAsync([this, grid] {
+            juce::MessageManager::callAsync([this] {
+                if (!audioProcessor.linkSeqToGrid) return;
                 audioProcessor.params.getParameter("seqstep")
-                    ->setValueNotifyingHost(grid);
+                    ->setValueNotifyingHost(audioProcessor.params.getParameter("grid")->getValue());
                 });
         }
     }

@@ -8,8 +8,8 @@
         sequencer  UI -> module   SequencerHeader, the points of the pattern below it, the cells
         settings   both           Settings: what the state has beside parameters and patterns, and the monitors. Back once, when a
                                   page opens
-        queue      UI -> module   Queue: patterns that were clicked. The module changes to them, at once or in time. Again when it
-                                  hasn't answered
+        queue      UI -> module   Queue: patterns that were clicked. The module changes to them, at once or in time. Or the question
+                                  whether it still waits, when it hasn't answered
         view       both           ViewState: sizes and what is shown. Back once, when a page opens, as the last of what it gets then
         status     module -> UI   Status
         wave       module -> UI   u32 Display, one u16 per pixel
@@ -165,7 +165,7 @@ inline void switchPatterns (FILTRAudioProcessor& p, int index, int resIndex)
     p.sendChangeMessage();
 }
 
-/** The same for a processor that isn't playing. Cutoff and resonance follow with the next onSlider(). */
+/** The same for a processor that isn't playing. Cutoff and resonance have to follow. */
 inline void switchToQueued (FILTRAudioProcessor& p)
 {
     if (p.queuedPattern == 0 && p.queuedResPattern == 0)
@@ -173,8 +173,6 @@ inline void switchToQueued (FILTRAudioProcessor& p)
 
     switchPatterns (p, p.queuedPattern != 0 ? p.queuedPattern - 1 : p.pattern->index,
                     p.queuedResPattern != 0 ? p.queuedResPattern - 1 : p.respattern->index - 12);
-    p.updateCutoffFromPattern();
-    p.updateResFromPattern();
     p.queuedPattern = p.queuedResPattern = 0;
 }
 
@@ -297,7 +295,7 @@ struct Settings
 };
 
 //==============================================================================
-/** 1 to 12, 0 for none. */
+/** 1 to 12, 0 for none. Both 0: the page has heard nothing for a while, and its patterns still wait. */
 struct Queue
 {
     int32_t cutoff, resonance;

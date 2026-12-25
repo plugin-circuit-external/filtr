@@ -61,12 +61,17 @@ struct Page final : wclap_juce::PageExtension
             ++received;
             if (Queue queue {}; take (bytes, &queue))
             {
-                // Those that wait already keep their time: the page only asks again
-                if (queue.cutoff >= 1 && queue.cutoff <= 12 && queue.cutoff != p.queuedPattern)
+                if (queue.cutoff >= 1 && queue.cutoff <= 12)
                     p.queuePattern (queue.cutoff);
-                if (queue.resonance >= 1 && queue.resonance <= 12 && queue.resonance != p.queuedResPattern)
+                if (queue.resonance >= 1 && queue.resonance <= 12)
                     p.queueResPattern (queue.resonance);
-                pageEditedState = true;
+
+                // A host that is asleep never calls runMainThread(). The kit takes what changes in here for the page's own and
+                // doesn't tell it: that has to follow
+                if (queue.cutoff == 0 && queue.resonance == 0)
+                    tellPage |= replaceAudioThread (p);
+                else
+                    pageEditedState = true;
             }
         }
         else if (type == kView)
@@ -80,7 +85,7 @@ struct Page final : wclap_juce::PageExtension
         }
 
         lastReceived = juce::Time::getMillisecondCounter();
-        replaceAudioThread (p); // a host that is asleep has no other call for it
+        isStopped (p); // starts the time for the page's question
     }
 
     void opened() override
@@ -141,12 +146,17 @@ struct Page final : wclap_juce::PageExtension
     /** The original saves its settings when the editor closes, which nobody tells the module. */
     void runMainThread (juce::AudioProcessor& processor) override
     {
-        replaceAudioThread (static_cast<FILTRAudioProcessor&> (processor));
+        auto& p = static_cast<FILTRAudioProcessor&> (processor);
+        replaceAudioThread (p);
+
+        if (std::exchange (tellPage, false))
+            for (const auto* id : { "cutoff", "res" })
+                p.params.getParameter (id)->sendValueChangedMessageToListeners (p.params.getParameter (id)->getValue());
 
         if (saveSettings && juce::Time::getMillisecondCounter() - lastReceived > 1000)
         {
             saveSettings = false;
-            static_cast<FILTRAudioProcessor&> (processor).saveSettings();
+            p.saveSettings();
         }
     }
 
@@ -157,9 +167,8 @@ struct Page final : wclap_juce::PageExtension
     }
 
 private:
-    /** Main thread. processBlock changes to queued patterns and lets cutoff and resonance move the points. When the host has stopped
-        calling it, nobody else would, and the editor would wait for it. */
-    void replaceAudioThread (FILTRAudioProcessor& p)
+    /** Main thread: no block for 300 ms. */
+    bool isStopped (const FILTRAudioProcessor& p)
     {
         const auto now = juce::Time::getMillisecondCounter();
         const auto block = blocks.load();
@@ -170,25 +179,34 @@ private:
             lastBlock = block;
             lastPosition = position;
             stoppedSince = now;
-            return;
         }
+        return now - stoppedSince > 300;
+    }
 
-        if (now - stoppedSince <= 300)
-            return;
+    /** Main thread. processBlock changes to queued patterns and lets cutoff and resonance move the points. When the host has stopped
+        calling it, nobody else would, and the editor would wait for it. True if it has done something. */
+    bool replaceAudioThread (FILTRAudioProcessor& p)
+    {
+        if (! isStopped (p))
+            return false;
 
         // The parameter that belongs to an edit has arrived by now, see receive()
-        const auto editIsOver = now - lastReceived > 300 && (p.cutoffDirtyCooldown > 0 || p.resDirtyCooldown > 0);
+        const auto editIsOver = juce::Time::getMillisecondCounter() - lastReceived > 300 && (p.cutoffDirtyCooldown > 0 || p.resDirtyCooldown > 0);
         const auto value = [&p] (const char* id) { return (double) p.params.getRawParameterValue (id)->load(); };
         if (p.queuedPattern == 0 && p.queuedResPattern == 0 && ! p.cutoffDirty && ! p.resDirty && ! editIsOver
             && value ("cutoff") == p.lcutoff && value ("res") == p.lres)
-            return;
+            return false;
 
         // The kit doesn't wait for this lock: a block that starts now is silent. One that has just run has moved the position
         const juce::ScopedLock lock (p.getCallbackLock());
-        if (blocks.load() != block || p.beatPos != position)
-            return;
+        if (blocks.load() != lastBlock || p.beatPos != lastPosition)
+            return false;
 
         const auto isQueued = p.queuedPattern != 0 || p.queuedResPattern != 0;
+        if (p.queuedPattern != 0)
+            p.updateCutoffFromPattern();
+        if (p.queuedResPattern != 0)
+            p.updateResFromPattern();
         switchToQueued (p);
         if (p.lFilter != nullptr) // made when the host activates the plugin
             p.onSlider();
@@ -196,6 +214,7 @@ private:
             p.cutoffDirtyCooldown = p.resDirtyCooldown = 0; // they count blocks
         if (std::exchange (p.queuedMidiTrigger, false))
             p.startMidiTrigger();
+        return true;
     }
 
     static void sendBytes (const Sender& send, uint8_t type, const Bytes& bytes) { send (type, bytes.data(), bytes.size()); }
@@ -235,7 +254,7 @@ private:
     mutable std::atomic<uint32_t> blocks { 0 };
     uint32_t lastBlock = 0;
     double lastPosition = 0.0;
-    bool justOpened = false, saveSettings = false;
+    bool justOpened = false, saveSettings = false, tellPage = false;
 };
 } // namespace
 

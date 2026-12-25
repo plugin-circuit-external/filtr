@@ -251,6 +251,34 @@ void sendQueue()
     }
 }
 
+void askModule()
+{
+    const Queue question {};
+    app->bridge->sendPluginFrame (kQueue, &question, sizeof (question));
+    ++app->sent;
+}
+
+/** What the module does in its own time. Cutoff and resonance are set as if it had sent them: ours would move the points of the
+    pattern that it may still play. */
+void switchWithoutModule()
+{
+    auto& p = *app->processor;
+    const auto hasCutoff = p.queuedPattern != 0, hasRes = p.queuedResPattern != 0;
+    switchToQueued (p);
+
+    const auto set = [&p] (const char* id, Pattern& pattern)
+    {
+        juce::webclap::protocol::Writer w (juce::webclap::protocol::param);
+        w.u32 (juce::webclap::clapIdFor (*p.params.getParameter (id)));
+        w.f64 ((float) pattern.getavgY());
+        app->bridge->receive (w.bytes.data(), w.bytes.size());
+    };
+    if (hasCutoff)
+        set ("cutoff", *p.pattern);
+    if (hasRes)
+        set ("res", *p.respattern);
+}
+
 /** The module sends its status several times a second. If it doesn't, neither audio nor timers run in the host, and the module only gets
     to act when a message arrives: the first may tell it that nothing plays, the second lets it change the patterns. */
 bool moduleIsAsleep()
@@ -263,9 +291,7 @@ bool moduleIsAsleep()
     }
     else if (app->now - app->lastAnswer > 500.0)
     {
-        const Queue queue { p.queuedPattern, p.queuedResPattern };
-        app->bridge->sendPluginFrame (kQueue, &queue, sizeof (queue));
-        ++app->sent;
+        askModule();
         app->lastAnswer = app->now;
         return ++app->asked == 2;
     }
@@ -278,9 +304,13 @@ void followModule()
     const auto& s = app->status;
 
     // The host doesn't run the module, so nothing plays that a pattern would have to wait for
+    const auto isWaiting = p.queuedPattern != 0 || p.queuedResPattern != 0;
+    if (! app->statusReceived && isWaiting)
+        askModule();
     if (! app->statusReceived || moduleIsAsleep())
     {
-        switchToQueued (p);
+        if (isWaiting)
+            switchWithoutModule();
         app->knownQueue = app->knownResQueue = 0;
         return;
     }
