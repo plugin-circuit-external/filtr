@@ -657,6 +657,7 @@ void FILTRAudioProcessorEditor::toggleUIComponents()
 {
     patterns[audioProcessor.pattern->index].get()->setToggleState(true, dontSendNotification);
     respatterns[audioProcessor.respattern->index - 12].get()->setToggleState(true, dontSendNotification);
+    pointMenu.setSelectedId(audioProcessor.pointMode + 1, dontSendNotification); // may have come with a state
     bool isResMode = audioProcessor.resonanceEditMode;
     for (int i = 0; i < 12; ++i) {
         patterns[i]->setVisible(!isResMode);

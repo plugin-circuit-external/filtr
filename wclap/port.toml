@@ -1,0 +1,58 @@
+title = "FILT-R"
+description = "Filter with cutoff and resonance drawn as patterns, with a sequencer"
+authors = ["tilr"]
+license = "AGPL-3.0-only"
+homepage = "https://github.com/tiagolr/filtr"
+
+[upstream]
+repository = "https://github.com/tiagolr/filtr"
+commit = "cd2fc096aa643bbab1485f53be8c67cb2505a7ae"
+changes = "Built for WebAssembly, with the editor as a separate web module."
+
+[[component]]
+name = "Ubuntu"
+kind = "font"
+license = "Ubuntu-font-1.0"
+url = "https://design.ubuntu.com/font"
+copyright = ["Copyright 2011 Canonical Ltd."]
+paths = ["resources/Ubuntu-Medium.ttf"]
+notice = ["kit:licenses/fonts/Ubuntu-font-1.0.txt"]
+
+# The following are named in comments of the sources or in the README
+[[component]]
+name = "SimpleSide"
+license = "GPL-3.0-or-later"
+url = "https://github.com/KottV/SimpleSide"
+copyright = ["Copyright © 2017 Armando Montanez"]
+note = "the curve between two points (get_y_curve) is based on its SSCurve.cpp"
+paths = ["src/dsp/Pattern.cpp"]
+notice = ["wclap/licenses/SimpleSide.txt"]
+
+[[component]]
+name = "Saike's JSFX"
+license = "MIT"
+url = "https://github.com/JoepVanlier/JSFX"
+copyright = ["Copyright (c) 2022 Joep Vanlier", "Copyright (c) 2012 Dominique Wurtz (www.blaukraut.info)"]
+note = "the Linear, MS-20 and 303 filters are based on its Yutani filters"
+paths = ["src/dsp/filter/Linear.cpp", "src/dsp/filter/Linear.h", "src/dsp/filter/MS20.cpp", "src/dsp/filter/MS20.h",
+    "src/dsp/filter/TB303.cpp", "src/dsp/filter/TB303.h"]
+notice = ["wclap/licenses/Saike-JSFX.txt"]
+
+[[component]]
+name = "Vital"
+license = "GPL-3.0-or-later"
+url = "https://github.com/mtytel/vital"
+copyright = ["Copyright 2013-2019 Matt Tytel"]
+note = "the Analog and Phaser filters are based on its filters"
+paths = ["src/dsp/filter/Analog.cpp", "src/dsp/filter/Analog.h", "src/dsp/filter/OnePole.h", "src/dsp/filter/Phaser.cpp",
+    "src/dsp/filter/Phaser.h"]
+notice = ["wclap/licenses/Vital.txt"]
+
+[[component]]
+name = "QuadMorphFilter"
+license = "AGPL-3.0-only"
+url = "https://github.com/OTODESK4193/QuadMorphFilter"
+copyright = ["OTODESK4193"]
+note = "the filter types from SVF to Nyquist AA"
+paths = ["src/dsp/TptFilter.cpp", "src/dsp/TptFilter.h", "src/dsp/TptFilterState.h", "src/dsp/TptFilter"]
+notice = ["LICENSE"]

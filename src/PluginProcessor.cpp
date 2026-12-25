@@ -1,7 +1,9 @@
  // Copyright 2025 tilr
 
 #include "PluginProcessor.h"
+#if ! FILTR_HEADLESS
 #include "PluginEditor.h"
+#endif
 #include <ctime>
 
 static float noSnap(float min, float max, float value)
@@ -1811,7 +1813,11 @@ bool FILTRAudioProcessor::hasEditor() const
 
 juce::AudioProcessorEditor* FILTRAudioProcessor::createEditor()
 {
+   #if FILTR_HEADLESS
+    return nullptr;
+   #else
     return new FILTRAudioProcessorEditor (*this);
+   #endif
 }
 
 //==============================================================================
@@ -1842,8 +1848,8 @@ void FILTRAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
     state.setProperty("resenvSidechain", resenvSidechain, nullptr);
     state.setProperty("resenvAutoRel", resenvAutoRel, nullptr);
     state.setProperty("linkSeqToGrid", linkSeqToGrid, nullptr);
-    state.setProperty("currpattern", pattern->index + 1, nullptr);
-    state.setProperty("currrespattern", respattern->index - 12 + 1, nullptr);
+    state.setProperty("currpattern", queuedPattern ? queuedPattern : pattern->index + 1, nullptr); // a queued pattern may wait for audio
+    state.setProperty("currrespattern", queuedResPattern ? queuedResPattern : respattern->index - 12 + 1, nullptr);
 
     for (int i = 0; i < 12; ++i) {
         std::ostringstream oss;

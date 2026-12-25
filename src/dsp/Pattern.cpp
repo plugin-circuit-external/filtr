@@ -213,6 +213,29 @@ void Pattern::clearUnsafe()
     incrementVersion();
 }
 
+PatternContent Pattern::getContent()
+{
+    PatternContent content;
+    content.points.reserve(points.size()); // outside of the lock that the audio thread may wait for
+    content.rawpoints.reserve(points.size());
+    std::lock_guard<std::mutex> lock(pointsmtx);
+    content.points = points;
+    content.rawpoints = rawpoints;
+    content.clearY = clearY;
+    return content;
+}
+
+void Pattern::setContent(PatternContent content)
+{
+    {
+        std::lock_guard<std::mutex> lock(pointsmtx);
+        points.swap(content.points);
+        rawpoints.swap(content.rawpoints);
+        clearY = content.clearY;
+    }
+    incrementVersion();
+}
+
 void Pattern::buildSegments()
 {
     std::vector<PPoint> pts;
@@ -237,13 +260,17 @@ void Pattern::buildSegments()
         pts.push_back({0, p1.x + 1.0, p1.y, p1.tension, p1.type});
     }
 
-    std::lock_guard<std::mutex> lock(mtx); // prevents crash while reading Y from another thread
-    segments.clear();
+    std::vector<Segment> segs;
+    segs.reserve(pts.size());
     for (size_t i = 0; i < pts.size() - 1; ++i) {
         auto p1 = pts[i];
         auto p2 = pts[i + 1];
-        segments.push_back({p1.x, p2.x, p1.y, p2.y, p1.tension, 0, p1.type});
+        segs.push_back({p1.x, p2.x, p1.y, p2.y, p1.tension, 0, p1.type});
     }
+
+    // prevents crash while reading Y from another thread, which never waits for the allocations above
+    std::lock_guard<std::mutex> lock(mtx);
+    segments.swap(segs);
 }
 
 // Thread safely returns a copy of segments

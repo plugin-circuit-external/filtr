@@ -42,6 +42,13 @@ struct Segment {
     int type;
 };
 
+// All that an edit or a change of the average (cutoff, resonance) leaves in a pattern
+struct PatternContent {
+    std::vector<PPoint> points;
+    std::vector<PPoint> rawpoints;
+    double clearY = 0.5;
+};
+
 class Pattern
 {
 public:
@@ -76,6 +83,8 @@ public:
     void rotateUnsafe(double x);
     void clear();
     void clearUnsafe();
+    PatternContent getContent();
+    void setContent(PatternContent content);
     void buildSegments();
     void loadSine();
     void loadTriangle();

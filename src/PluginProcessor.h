@@ -297,6 +297,7 @@ public:
     void togglePaintEditMode();
     void togglePaintMode();
     void toggleSequencerMode();
+    Pattern* getPattern(int index) { return index < 12 ? patterns[index] : respatterns[index - 12]; } // 12 and up: resonance
     Pattern* getPaintPatern(int index);
     void setViewPattern(int index);
     void restorePaintPatterns();
