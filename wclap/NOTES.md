@@ -16,8 +16,8 @@ Tried by script in the kit's test page, in Chromium, WebKit and Firefox:
 - saving and loading the state with the editor open
 - the UI scale and resizing, and the size after reopening
 - the MIDI and audio triggers, the envelope's buttons, the display of the bands
-- in Chromium and WebKit: editing before the host runs any audio, starting the audio after that, and changing patterns in sync
-  with the song, with the editor open and closed
+- in Chromium and WebKit: editing before the host runs any audio, while it has stopped the audio, and after it goes on, and changing
+  patterns in sync with the song, with the editor open and closed
 
 Tried with the module alone: a signal in the sidechain triggers with Sidechain on, and not with it off, and drives the cutoff
 envelope; the notes of the audio trigger and the CC that follows the pattern come out; the tempo without a transport, stopped, and
@@ -27,7 +27,9 @@ The editor was compared with pictures the unchanged original drew natively. The 
 the port adds, and the darker button of message boxes.
 
 The sound was compared natively with the unchanged original: 670 renders, among them every filter type in every mode, and the
-states are identical to the bit.
+states are identical to the bit. The finished module differs from a native build by rounding, as its maths library is another one: at
+most -82 dB in 225 of 230 renders. The Ladder filter amplifies that, so it doesn't null against a native Mac build (up to -13 dB).
+With the module's maths library in the native original the Ladder is identical to the bit too.
 
 ## What doesn't
 
@@ -37,6 +39,8 @@ states are identical to the bit.
   dropped when the module's own arrive.
 - The waves and levels in the editor are updated about 30 times a second.
 - The menu of the filter types is wider than the editor at its smallest size, so its last column is cut off there.
+- A note that changes the pattern while the sequencer is open makes `Sequencer::close()` put back the points on the audio thread without
+  their lock, as in the original. An edit of the same pattern in that moment can collide with it.
 - Changing patterns, the filter type and some settings allocates memory or waits for a lock on the audio thread, as in the original.
 
 Not tested: the page in a native host, long sessions, the drum mode of the audio trigger by ear.

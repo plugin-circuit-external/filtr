@@ -75,6 +75,9 @@ struct App
     int width = 0, height = 0; // of the editor, without the scale
     juce::Rectangle<int> windowSize;
     double pixelRatio = 1.0, startTime = -1.0;
+    double now = 0.0, lastStatus = 0.0; // ms
+    double lastAnswer = 0.0;            // the last status, question or time that nothing was queued
+    int asked = 0;                      // how often without an answer
 };
 
 App* app = nullptr;
@@ -144,7 +147,7 @@ void receivePattern (std::span<const uint8_t> bytes)
     auto& p = *app->processor;
     PatternHeader header {};
     PatternContent content;
-    if (! readPattern (p, bytes, header, content))
+    if (! readPattern (p, bytes, header, content, true))
         return;
 
     if (header.index >= numPlayed)
@@ -210,6 +213,8 @@ void receiveFrame (juce::uint8 type, const juce::uint8* payload, size_t size)
     else if (type == kStatus)
     {
         app->statusReceived |= take (bytes, &app->status);
+        app->lastStatus = app->lastAnswer = app->now;
+        app->asked = 0;
     }
     else if (type == kWave)
     {
@@ -231,25 +236,6 @@ void receiveFrame (juce::uint8 type, const juce::uint8* payload, size_t size)
     }
 }
 
-/** What processBlock does when it is time for the queued patterns. */
-void switchPatterns (int index, int resIndex)
-{
-    auto& p = *app->processor;
-
-    if (p.sequencer->isOpen)
-    {
-        p.sequencer->close();
-        p.setUIMode (Normal);
-    }
-
-    p.pattern = p.getPattern (juce::jlimit (0, 11, index));
-    p.respattern = p.getPattern (12 + juce::jlimit (0, 11, resIndex));
-    p.viewPattern = p.resonanceEditMode ? p.respattern : p.pattern;
-    p.viewSubPattern = p.resonanceEditMode ? p.pattern : p.respattern;
-    p.onTensionChange();
-    p.sendChangeMessage();
-}
-
 /** The patterns that were clicked. */
 void sendQueue()
 {
@@ -265,22 +251,36 @@ void sendQueue()
     }
 }
 
+/** The module sends its status several times a second. If it doesn't, neither audio nor timers run in the host, and the module only gets
+    to act when a message arrives: the first may tell it that nothing plays, the second lets it change the patterns. */
+bool moduleIsAsleep()
+{
+    auto& p = *app->processor;
+    if (p.queuedPattern == 0 && p.queuedResPattern == 0)
+    {
+        app->lastAnswer = app->now;
+        app->asked = 0;
+    }
+    else if (app->now - app->lastAnswer > 500.0)
+    {
+        const Queue queue { p.queuedPattern, p.queuedResPattern };
+        app->bridge->sendPluginFrame (kQueue, &queue, sizeof (queue));
+        ++app->sent;
+        app->lastAnswer = app->now;
+        return ++app->asked == 2;
+    }
+    return false;
+}
+
 void followModule()
 {
     auto& p = *app->processor;
     const auto& s = app->status;
 
-    // The host doesn't run the module yet, so nothing plays that the pattern of a loaded state would have to wait for
-    if (! app->statusReceived)
+    // The host doesn't run the module, so nothing plays that a pattern would have to wait for
+    if (! app->statusReceived || moduleIsAsleep())
     {
-        if (p.queuedPattern != 0 || p.queuedResPattern != 0)
-        {
-            switchPatterns (p.queuedPattern != 0 ? p.queuedPattern - 1 : p.pattern->index,
-                            p.queuedResPattern != 0 ? p.queuedResPattern - 1 : p.respattern->index - 12);
-            p.updateCutoffFromPattern();
-            p.updateResFromPattern();
-        }
-        p.queuedPattern = p.queuedResPattern = 0;
+        switchToQueued (p);
         app->knownQueue = app->knownResQueue = 0;
         return;
     }
@@ -314,7 +314,7 @@ void followModule()
     if (s.pattern != p.pattern->index || (p.queuedPattern != 0 && s.queued == 0)
         || s.resPattern != p.respattern->index - 12 || (p.queuedResPattern != 0 && s.queuedRes == 0)
         || (p.sequencer->isOpen && s.sequencerIsOpen == 0))
-        switchPatterns (s.pattern, s.resPattern);
+        switchPatterns (p, s.pattern, s.resPattern);
 
     p.queuedPattern = app->knownQueue = s.queued;
     p.queuedResPattern = app->knownResQueue = s.queuedRes;
@@ -370,12 +370,15 @@ void sendEdits()
 }
 
 /** What the original does when it plays, after a parameter has changed: tension, times, what a trigger mode switches off. An edited
-    pattern sets the cutoff or resonance, and those two move the points. The module moves its own then, so that isn't an edit. */
+    pattern sets the cutoff or resonance, and those two move the points. The module moves its own then, so that isn't an edit, unless
+    the module is silent. */
 void applyParameters()
 {
     auto& p = *app->processor;
     p.onSlider();
     p.cutoffDirtyCooldown = p.resDirtyCooldown = 0; // counts blocks, for hosts that report the parameter late
+    if (app->now - juce::jmax (app->startTime, app->lastStatus) > 500.0)
+        return;
     for (int i = 0; i < numPlayed; ++i)
         app->known.patterns[(size_t) i] = patternAt (p, i).getContent();
 }
@@ -436,6 +439,7 @@ EMSCRIPTEN_KEEPALIVE int wclap_ui_frame (double timeMs)
     if (app == nullptr)
         return 0;
 
+    app->now = timeMs;
     if (app->startTime < 0)
         app->startTime = timeMs;
 

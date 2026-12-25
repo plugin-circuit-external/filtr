@@ -8,7 +8,8 @@
         sequencer  UI -> module   SequencerHeader, the points of the pattern below it, the cells
         settings   both           Settings: what the state has beside parameters and patterns, and the monitors. Back once, when a
                                   page opens
-        queue      UI -> module   Queue: patterns that were clicked. The module changes to them, at once or in time
+        queue      UI -> module   Queue: patterns that were clicked. The module changes to them, at once or in time. Again when it
+                                  hasn't answered
         view       both           ViewState: sizes and what is shown. Back once, when a page opens, as the last of what it gets then
         status     module -> UI   Status
         wave       module -> UI   u32 Display, one u16 per pixel
@@ -121,8 +122,9 @@ inline Pattern* findPattern (FILTRAudioProcessor& p, int index)
                                                                             : nullptr;
 }
 
-/** False if the frame is damaged. */
-inline bool readPattern (FILTRAudioProcessor& p, std::span<const uint8_t> bytes, PatternHeader& header, PatternContent& content)
+/** False if the frame is damaged. Only the editor keeps the ids: in the module the audio thread may be replacing the points, when a
+    note changes the pattern while the sequencer is open. */
+inline bool readPattern (FILTRAudioProcessor& p, std::span<const uint8_t> bytes, PatternHeader& header, PatternContent& content, bool keepIds)
 {
     if (! take (bytes, &header) || findPattern (p, header.index) == nullptr
         || header.numPoints > bytes.size() / sizeof (Point) || header.numRaw > bytes.size() / sizeof (Point))
@@ -131,7 +133,7 @@ inline bool readPattern (FILTRAudioProcessor& p, std::span<const uint8_t> bytes,
     if (! take (bytes, points.data(), points.size()) || ! take (bytes, raw.data(), raw.size()))
         return false;
 
-    content = { makePoints (points, findPattern (p, header.index)->points), {}, header.clearY };
+    content = { keepIds ? makePoints (points, findPattern (p, header.index)->points) : makePoints (points), {}, header.clearY };
     content.rawpoints = makePoints (raw, content.points);
     return true;
 }
@@ -144,6 +146,36 @@ inline void replacePattern (FILTRAudioProcessor& p, int index, PatternContent co
     pattern.setContent (std::move (content));
     pattern.setTension (value ("tension"), value ("tensionatk"), value ("tensionrel"), p.dualTension);
     pattern.buildSegments();
+}
+
+/** What processBlock does when it is time for the queued patterns, 0 to 11. */
+inline void switchPatterns (FILTRAudioProcessor& p, int index, int resIndex)
+{
+    if (p.sequencer->isOpen)
+    {
+        p.sequencer->close();
+        p.setUIMode (Normal);
+    }
+
+    p.pattern = p.getPattern (juce::jlimit (0, 11, index));
+    p.respattern = p.getPattern (12 + juce::jlimit (0, 11, resIndex));
+    p.viewPattern = p.resonanceEditMode ? p.respattern : p.pattern;
+    p.viewSubPattern = p.resonanceEditMode ? p.pattern : p.respattern;
+    p.onTensionChange();
+    p.sendChangeMessage();
+}
+
+/** The same for a processor that isn't playing. Cutoff and resonance follow with the next onSlider(). */
+inline void switchToQueued (FILTRAudioProcessor& p)
+{
+    if (p.queuedPattern == 0 && p.queuedResPattern == 0)
+        return;
+
+    switchPatterns (p, p.queuedPattern != 0 ? p.queuedPattern - 1 : p.pattern->index,
+                    p.queuedResPattern != 0 ? p.queuedResPattern - 1 : p.respattern->index - 12);
+    p.updateCutoffFromPattern();
+    p.updateResFromPattern();
+    p.queuedPattern = p.queuedResPattern = 0;
 }
 
 //==============================================================================
